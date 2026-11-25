@@ -642,7 +642,8 @@ H.finalize_labels = function()
   local caps = config.current_caps
   local has_caps = caps.left ~= '' or caps.right ~= ''
   local cur_buf = vim.api.nvim_get_current_buf()
-  for _, tab in pairs(H.tabs) do
+  local n_tabs = #H.tabs
+  for i, tab in ipairs(H.tabs) do
     tab.decorations = H.make_decorations(tab.buf_id, config, diagnostic_signs)
     tab.decorations_text = H.concat_decorations(tab.decorations, function(deco) return deco.text end)
     local label = format(tab.buf_id, tab.label) .. tab.decorations_text
@@ -652,7 +653,8 @@ H.finalize_labels = function()
       label = caps.left .. label .. caps.right
       tab.caps = caps
     end
-    tab.label = label .. config.separator
+    -- Separator only between tabs, not after the last one
+    tab.label = i < n_tabs and (label .. config.separator) or label
     tab.icon, tab.icon_hl = H.get_icon_data(tab.buf_id)
   end
 end

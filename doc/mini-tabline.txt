@@ -216,6 +216,11 @@ Parameters ~
                        `MiniTabline.goto_tab`({position})
 Go to tab at position
 
+If current window shows a special buffer which is not in tabline (like
+a file explorer, terminal, or help), the tab's buffer is shown in the
+previous (or first) normal window instead: not floating and showing
+a buffer with empty 'buftype'. Focus stays in current window.
+
 Parameters ~
 {position} `(number)` Tab position as shown in tabline (starts at 1).
 
@@ -224,10 +229,16 @@ Parameters ~
                          `MiniTabline.goto_next_tab`()
 Go to next tab, wrapping around after the last one
 
+If current buffer is not in tabline, next to the last current buffer that is.
+See |MiniTabline.goto_tab()| for which window is used.
+
 ------------------------------------------------------------------------------
                                                *MiniTabline.goto_previous_tab()*
                        `MiniTabline.goto_previous_tab`()
 Go to previous tab, wrapping around before the first one
+
+If current buffer is not in tabline, previous to the last current buffer that is.
+See |MiniTabline.goto_tab()| for which window is used.
 
 ------------------------------------------------------------------------------
                                                   *MiniTabline.default_format()*

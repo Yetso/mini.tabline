@@ -251,6 +251,11 @@ end
 
 --- Go to tab at position
 ---
+--- If current window shows a special buffer which is not in tabline (like
+--- a file explorer, terminal, or help), the tab's buffer is shown in the
+--- previous (or first) normal window instead: not floating and showing
+--- a buffer with empty 'buftype'. Focus stays in current window.
+---
 ---@param position number Tab position as shown in tabline (starts at 1).
 MiniTabline.goto_tab = function(position)
   H.check_type('position', position, 'number')
@@ -258,19 +263,27 @@ MiniTabline.goto_tab = function(position)
   H.sync_buffer_order()
   local buf_id = H.buffer_order[position]
   if buf_id == nil then return end
-  vim.cmd('buffer ' .. buf_id)
+  vim.api.nvim_win_call(H.get_target_win(), function() vim.cmd('buffer ' .. buf_id) end)
+  -- Make next/previous tab work from a buffer not in tabline
+  H.center_buf_id = buf_id
 end
 
 --- Go to next tab, wrapping around after the last one
+---
+--- If current buffer is not in tabline, next to the last current buffer that is.
+--- See |MiniTabline.goto_tab()| for which window is used.
 MiniTabline.goto_next_tab = function()
-  local cur_idx = H.get_current_index()
+  local cur_idx = H.get_reference_index()
   if cur_idx == nil then return end
   MiniTabline.goto_tab(cur_idx % #H.buffer_order + 1)
 end
 
 --- Go to previous tab, wrapping around before the first one
+---
+--- If current buffer is not in tabline, previous to the last current buffer that is.
+--- See |MiniTabline.goto_tab()| for which window is used.
 MiniTabline.goto_previous_tab = function()
-  local cur_idx = H.get_current_index()
+  local cur_idx = H.get_reference_index()
   if cur_idx == nil then return end
   MiniTabline.goto_tab((cur_idx - 2) % #H.buffer_order + 1)
 end
@@ -537,6 +550,36 @@ H.get_current_index = function()
   for i, buf_id in ipairs(H.buffer_order) do
     if buf_id == cur_buf then return i end
   end
+end
+
+-- Index of current buffer in tab order or, if it is not listed (like a file
+-- explorer or terminal), of the last listed buffer that was current
+H.get_reference_index = function()
+  local cur_idx = H.get_current_index()
+  if cur_idx ~= nil then return cur_idx end
+  for i, buf_id in ipairs(H.buffer_order) do
+    if buf_id == H.center_buf_id then return i end
+  end
+end
+
+-- Window to show a tab's buffer in: current one, unless it shows a special
+-- unlisted buffer (like a file explorer list or terminal). Then the previous or
+-- first normal window (not floating and with normal buffer), current if none.
+H.get_target_win = function()
+  local cur_win = vim.api.nvim_get_current_win()
+  if vim.bo.buflisted then return cur_win end
+  local is_normal = function(win)
+    if win == 0 or vim.api.nvim_win_get_config(win).relative ~= '' then return false end
+    return vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ''
+  end
+  if is_normal(cur_win) then return cur_win end
+
+  local wins = vim.api.nvim_tabpage_list_wins(0)
+  table.insert(wins, 1, vim.fn.win_getid(vim.fn.winnr('#')))
+  for _, win in ipairs(wins) do
+    if is_normal(win) then return win end
+  end
+  return cur_win
 end
 
 -- Tab's highlight group

@@ -339,9 +339,6 @@ H.center_buf_id = nil
 -- redraw as it is faster than calling |bufwinnr()| for every buffer.
 H.visible_bufs = {}
 
--- Cache of icon data per buffer name
-H.icon_cache = {}
-
 -- Whether 'tabline' supports `%$` (highlight group inheriting attributes)
 H.can_stack_hl = vim.fn.has('nvim-0.12') == 1
 
@@ -391,8 +388,8 @@ H.apply_config = function(config)
   -- Cache truncation characters
   H.cache_trunc_chars()
 
-  -- Reset icon cache as icon settings might have changed
-  H.icon_cache = {}
+  -- Reset icon getter (and its cache) as icon settings might have changed
+  H.get_icon = nil
 
   -- Set tabline string
   vim.o.tabline = '%!v:lua.MiniTabline.make_tabline_string()'
@@ -783,14 +780,7 @@ end
 -- icon can later be found inside the formatted label.
 H.get_icon_data = function(buf_id)
   if H.get_icon == nil or not H.can_stack_hl then return nil, nil end
-  local name = vim.api.nvim_buf_get_name(buf_id)
-  local cached = H.icon_cache[name]
-  if cached == nil then
-    local icon, hl = H.get_icon(name)
-    cached = { icon = icon, hl = hl }
-    H.icon_cache[name] = cached
-  end
-  return cached.icon, cached.hl
+  return H.get_icon(vim.api.nvim_buf_get_name(buf_id))
 end
 
 H.get_nonunique_buf_ids = function()
@@ -1006,24 +996,35 @@ H.ensure_get_icon = function(config)
   if not config.show_icons then
     -- Show no icon
     H.get_icon = nil
+    return
   elseif H.get_icon ~= nil then
     -- Cache only once
     return
-  elseif _G.MiniIcons ~= nil then
+  end
+
+  local get_icon
+  if _G.MiniIcons ~= nil then
     -- Prefer 'mini.icons'
-    H.get_icon = function(name)
-      local icon, hl = _G.MiniIcons.get('file', name)
-      return icon, hl
-    end
+    get_icon = function(name) return _G.MiniIcons.get('file', name) end
   else
     -- Try falling back to 'nvim-web-devicons'
     local has_devicons, devicons = pcall(require, 'nvim-web-devicons')
     if not has_devicons then return end
     -- Use basename because it makes exact file name matching work
-    H.get_icon = function(name)
-      local icon, hl = devicons.get_icon(vim.fn.fnamemodify(name, ':t'), nil, { default = true })
-      return icon, hl
+    get_icon = function(name) return devicons.get_icon(vim.fn.fnamemodify(name, ':t'), nil, { default = true }) end
+  end
+
+  -- Cache icon and its highlight group per full buffer name, as they are
+  -- needed for every tab on every redraw (a renamed buffer gets a new entry)
+  local cache = {}
+  H.get_icon = function(name)
+    local res = cache[name]
+    if res == nil then
+      local icon, hl = get_icon(name)
+      res = { icon = icon, hl = hl }
+      cache[name] = res
     end
+    return res.icon, res.hl
   end
 end
 

@@ -511,10 +511,11 @@ H.list_tabs = function()
 
   H.sync_buffer_order()
   local config = H.get_config()
+  local cur_buf = vim.api.nvim_get_current_buf()
   local tabs = {}
   for i, buf_id in ipairs(H.buffer_order) do
     local tab = { buf_id = buf_id, position = i }
-    tab['hl'] = H.construct_highlight(buf_id)
+    tab['hl'] = H.construct_highlight(buf_id, cur_buf)
     tab['tabfunc'] = '%' .. i .. '@MiniTablineSwitchBuffer@'
     tab['label'], tab['label_extender'] = H.construct_label_data(buf_id, config)
 
@@ -525,12 +526,15 @@ H.list_tabs = function()
 end
 
 -- Update tab order: remove buffers which are not listed anymore and append
--- new listed buffers (in order of their identifier)
+-- new listed buffers (in order of their identifier). Runs on every redraw, so
+-- uses |buflisted()| which is much faster than `vim.bo` for many buffers.
 H.sync_buffer_order = function()
-  local listed = vim.tbl_filter(function(buf_id) return vim.bo[buf_id].buflisted end, vim.api.nvim_list_bufs())
-  local is_listed = {}
-  for _, buf_id in ipairs(listed) do
-    is_listed[buf_id] = true
+  local listed, is_listed = {}, {}
+  for _, buf_id in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.fn.buflisted(buf_id) == 1 then
+      table.insert(listed, buf_id)
+      is_listed[buf_id] = true
+    end
   end
 
   local order, is_known = {}, {}
@@ -592,10 +596,9 @@ H.get_target_win = function()
 end
 
 -- Tab's highlight group
-H.construct_highlight = function(buf_id)
-  local hl_type = buf_id == vim.api.nvim_get_current_buf() and 'Current'
-    or (H.visible_bufs[buf_id] and 'Visible' or 'Hidden')
-  if vim.bo[buf_id].modified then hl_type = 'Modified' .. hl_type end
+H.construct_highlight = function(buf_id, cur_buf)
+  local hl_type = buf_id == cur_buf and 'Current' or (H.visible_bufs[buf_id] and 'Visible' or 'Hidden')
+  if vim.api.nvim_get_option_value('modified', { buf = buf_id }) then hl_type = 'Modified' .. hl_type end
 
   return '%#MiniTabline' .. hl_type .. '#'
 end
@@ -636,7 +639,7 @@ end
 -- - Delete second one.
 -- - Tab label for third one remains the same.
 H.make_unnamed_label = function(buf_id, config)
-  local buftype = vim.bo[buf_id].buftype
+  local buftype = vim.api.nvim_get_option_value('buftype', { buf = buf_id })
   -- Differentiate quickfix/location lists and scratch/other unnamed buffers
   local label = buftype == 'quickfix'
       -- There can be only one quickfix buffer and many location buffers
@@ -808,7 +811,7 @@ H.fit_width = function()
   if #H.tabs == 0 then return end
 
   local cur_buf = vim.api.nvim_get_current_buf()
-  if vim.bo[cur_buf].buflisted then H.center_buf_id = cur_buf end
+  if vim.fn.buflisted(cur_buf) == 1 then H.center_buf_id = cur_buf end
 
   -- Compute label width data
   local center_offset = 1

@@ -30,7 +30,7 @@ https://user-images.githubusercontent.com/24854248/173045373-f5bdea82-fe3e-4488-
 - Different highlight groups for "states" of buffer affecting 'buffer tabs'.
 - Buffer names are made unique by extending paths to files or appending unique identifier to buffers without name.
 - Current buffer is displayed "optimally centered" (in center of screen while maximizing the total number of buffers shown) when there are many buffers open.
-- 'Buffer tabs' are clickable if Neovim allows it.
+- 'Buffer tabs' are clickable if Neovim allows it. Clicking a tab works like `goto_tab()`, so it uses the same window.
 - Extra information section in case of multiple Neovim tabpages.
 - Icons are colored with their own highlight group (requires Neovim>=0.12).
 - Truncation symbols which show if there are tabs to the left and/or right. Exact characters are taken from 'listchars' option (`precedes` and `extends` fields) and are shown only if 'list' option is enabled.

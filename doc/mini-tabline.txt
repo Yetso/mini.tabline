@@ -19,7 +19,8 @@ Features:
   while maximizing the total number of buffers shown) when there are many
   buffers open.
 
-- "Buffer tabs" are clickable if Neovim allows it.
+- "Buffer tabs" are clickable if Neovim allows it. Clicking a tab works like
+  |MiniTabline.goto_tab()|, so it uses the same window.
 
 - Extra information section in case of multiple Neovim tabpages.
 

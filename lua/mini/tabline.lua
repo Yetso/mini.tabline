@@ -17,7 +17,8 @@
 ---   while maximizing the total number of buffers shown) when there are many
 ---   buffers open.
 ---
---- - "Buffer tabs" are clickable if Neovim allows it.
+--- - "Buffer tabs" are clickable if Neovim allows it. Clicking a tab works like
+---   |MiniTabline.goto_tab()|, so it uses the same window.
 ---
 --- - Extra information section in case of multiple Neovim tabpages.
 ---
@@ -130,10 +131,11 @@ MiniTabline.setup = function(config)
   -- Create default highlighting
   H.create_default_hl()
 
-  -- Function to make tabs clickable
+  -- Function to make tabs clickable. Works like `goto_tab()`, so that it uses
+  -- the same window.
   vim.api.nvim_exec2(
-    [[function! MiniTablineSwitchBuffer(buf_id, clicks, button, mod)
-        execute 'buffer' a:buf_id
+    [[function! MiniTablineSwitchBuffer(position, clicks, button, mod)
+        call v:lua.MiniTabline.goto_tab(a:position)
       endfunction]],
     {}
   )
@@ -513,7 +515,7 @@ H.list_tabs = function()
   for i, buf_id in ipairs(H.buffer_order) do
     local tab = { buf_id = buf_id, position = i }
     tab['hl'] = H.construct_highlight(buf_id)
-    tab['tabfunc'] = '%' .. buf_id .. '@MiniTablineSwitchBuffer@'
+    tab['tabfunc'] = '%' .. i .. '@MiniTablineSwitchBuffer@'
     tab['label'], tab['label_extender'] = H.construct_label_data(buf_id, config)
 
     table.insert(tabs, tab)

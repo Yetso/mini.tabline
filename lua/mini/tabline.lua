@@ -270,7 +270,8 @@ end
 
 --- Go to next tab, wrapping around after the last one
 ---
---- If current buffer is not in tabline, next to the last current buffer that is.
+--- If current buffer is not in tabline, next to the last current buffer that is
+--- (or, if it was removed from tabline, to the buffer in the window used).
 --- See |MiniTabline.goto_tab()| for which window is used.
 MiniTabline.goto_next_tab = function()
   local cur_idx = H.get_reference_index()
@@ -280,7 +281,8 @@ end
 
 --- Go to previous tab, wrapping around before the first one
 ---
---- If current buffer is not in tabline, previous to the last current buffer that is.
+--- If current buffer is not in tabline, previous to the last current buffer that
+--- is (or, if it was removed from tabline, to the buffer in the window used).
 --- See |MiniTabline.goto_tab()| for which window is used.
 MiniTabline.goto_previous_tab = function()
   local cur_idx = H.get_reference_index()
@@ -553,12 +555,17 @@ H.get_current_index = function()
 end
 
 -- Index of current buffer in tab order or, if it is not listed (like a file
--- explorer or terminal), of the last listed buffer that was current
+-- explorer or terminal), of the last listed buffer that was current. If that
+-- one is not listed anymore (like after `:bdelete`), of the buffer shown in
+-- the window which `goto_tab()` would use.
 H.get_reference_index = function()
   local cur_idx = H.get_current_index()
   if cur_idx ~= nil then return cur_idx end
-  for i, buf_id in ipairs(H.buffer_order) do
-    if buf_id == H.center_buf_id then return i end
+  local reference_bufs = { H.center_buf_id, vim.api.nvim_win_get_buf(H.get_target_win()) }
+  for _, ref_buf_id in ipairs(reference_bufs) do
+    for i, buf_id in ipairs(H.buffer_order) do
+      if buf_id == ref_buf_id then return i end
+    end
   end
 end
 

@@ -229,7 +229,8 @@ Parameters ~
                          `MiniTabline.goto_next_tab`()
 Go to next tab, wrapping around after the last one
 
-If current buffer is not in tabline, next to the last current buffer that is.
+If current buffer is not in tabline, next to the last current buffer that is
+(or, if it was removed from tabline, to the buffer in the window used).
 See |MiniTabline.goto_tab()| for which window is used.
 
 ------------------------------------------------------------------------------
@@ -237,7 +238,8 @@ See |MiniTabline.goto_tab()| for which window is used.
                        `MiniTabline.goto_previous_tab`()
 Go to previous tab, wrapping around before the first one
 
-If current buffer is not in tabline, previous to the last current buffer that is.
+If current buffer is not in tabline, previous to the last current buffer that
+is (or, if it was removed from tabline, to the buffer in the window used).
 See |MiniTabline.goto_tab()| for which window is used.
 
 ------------------------------------------------------------------------------

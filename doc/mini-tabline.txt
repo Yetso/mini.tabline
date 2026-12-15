@@ -173,9 +173,10 @@ Default: |MiniTabline.default_format()|.
 lines (like "+3 ~1 -2"), taken from |mini.diff| (`vim.b.minidiff_summary`)
 or 'gitsigns.nvim' (`vim.b.gitsigns_status_dict`).
 
-Both are added after the formatted label (before `config.separator`) and
-are cached, so they don't slow down tabline redraws. The tabline is
-redrawn when they change.
+Both are added after the formatted label (before `config.separator`).
+Diagnostic counts are cached until |DiagnosticChanged| and git counts are
+read from buffer variables, so neither slows down tabline redraws. The
+tabline is redrawn when they change.
 
 # Current tab caps ~
 

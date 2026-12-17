@@ -420,6 +420,11 @@ H.create_autocommands = function()
 
   local on_wipeout = function(args) H.diagnostic_cache[args.buf] = nil end
   vim.api.nvim_create_autocmd('BufWipeout', { group = gr, callback = on_wipeout, desc = 'Clear diagnostic cache' })
+
+  -- Nvim redraws the tabline when the current buffer changes, but not when a buffer
+  -- that no window shows is added, deleted or wiped (`:badd`, `:bdelete 3`, ...)
+  local buflist_opts = { group = gr, callback = H.schedule_redraw, desc = 'Update tabs on buffer list change' }
+  vim.api.nvim_create_autocmd({ 'BufAdd', 'BufDelete', 'BufWipeout' }, buflist_opts)
 end
 
 H.schedule_redraw = function()

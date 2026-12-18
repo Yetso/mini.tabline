@@ -132,10 +132,11 @@ MiniTabline.setup = function(config)
   H.create_default_hl()
 
   -- Function to make tabs clickable. Works like `goto_tab()`, so that it uses
-  -- the same window.
+  -- the same window. Uses buffer id (not position) as tab order might have
+  -- changed since the tabline was drawn.
   vim.api.nvim_exec2(
-    [[function! MiniTablineSwitchBuffer(position, clicks, button, mod)
-        call v:lua.MiniTabline.goto_tab(a:position)
+    [[function! MiniTablineSwitchBuffer(buf_id, clicks, button, mod)
+        call v:lua.MiniTabline._switch_buffer(a:buf_id)
       endfunction]],
     {}
   )
@@ -266,9 +267,13 @@ MiniTabline.goto_tab = function(position)
   H.sync_buffer_order()
   local buf_id = H.buffer_order[position]
   if buf_id == nil then return end
-  vim.api.nvim_win_call(H.get_target_win(), function() vim.cmd('buffer ' .. buf_id) end)
-  -- Make next/previous tab work from a buffer not in tabline
-  H.center_buf_id = buf_id
+  H.switch_buffer(buf_id)
+end
+
+-- Used by clickable tabs
+MiniTabline._switch_buffer = function(buf_id)
+  if H.is_disabled() or vim.fn.buflisted(buf_id) == 0 then return end
+  H.switch_buffer(buf_id)
 end
 
 --- Go to next tab, wrapping around after the last one
@@ -355,6 +360,9 @@ H.diagnostic_levels = {
   { severity = vim.diagnostic.severity.HINT,  name = 'HINT',  sign = 'H', hl = 'MiniTablineDiagnosticHint' },
 }
 
+-- Whether 'nvim-web-devicons' can be required (`nil` if not tried yet)
+H.has_devicons = nil
+
 -- Whether a tabline redraw is already scheduled (to redraw only once when
 -- many buffers are updated at the same time)
 H.redraw_scheduled = false
@@ -390,7 +398,7 @@ H.apply_config = function(config)
   H.cache_trunc_chars()
 
   -- Reset icon getter (and its cache) as icon settings might have changed
-  H.get_icon = nil
+  H.get_icon, H.has_devicons = nil, nil
 
   -- Set tabline string
   vim.o.tabline = '%!v:lua.MiniTabline.make_tabline_string()'
@@ -425,6 +433,10 @@ H.create_autocommands = function()
   -- that no window shows is added, deleted or wiped (`:badd`, `:bdelete 3`, ...)
   local buflist_opts = { group = gr, callback = H.schedule_redraw, desc = 'Update tabs on buffer list change' }
   vim.api.nvim_create_autocmd({ 'BufAdd', 'BufDelete', 'BufWipeout' }, buflist_opts)
+  -- Nor when 'buflisted' changes (like `:setlocal nobuflisted` from a plugin)
+  local buflisted_opts = { group = gr, pattern = 'buflisted', callback = H.schedule_redraw }
+  buflisted_opts.desc = 'Update tabs on buflisted change'
+  vim.api.nvim_create_autocmd('OptionSet', buflisted_opts)
 end
 
 H.schedule_redraw = function()
@@ -519,7 +531,7 @@ H.list_tabs = function()
   for i, buf_id in ipairs(H.buffer_order) do
     local tab = { buf_id = buf_id, position = i }
     tab['hl'] = H.construct_highlight(buf_id, cur_buf)
-    tab['tabfunc'] = '%' .. i .. '@MiniTablineSwitchBuffer@'
+    tab['tabfunc'] = '%' .. buf_id .. '@MiniTablineSwitchBuffer@'
     tab['label'], tab['label_extender'] = H.construct_label_data(buf_id, config)
 
     table.insert(tabs, tab)
@@ -596,6 +608,13 @@ H.get_target_win = function()
     if is_normal(win) then return win end
   end
   return cur_win
+end
+
+-- Show buffer in the window from `get_target_win()`
+H.switch_buffer = function(buf_id)
+  vim.api.nvim_win_call(H.get_target_win(), function() vim.cmd('buffer ' .. buf_id) end)
+  -- Make next/previous tab work from a buffer not in tabline
+  H.center_buf_id = buf_id
 end
 
 -- Tab's highlight group
@@ -713,7 +732,8 @@ H.finalize_labels = function()
       tab.caps = caps
     end
     -- Separator only between tabs, not after the last one
-    tab.label = i < n_tabs and (label .. config.separator) or label
+    tab.has_separator = i < n_tabs
+    tab.label = tab.has_separator and (label .. config.separator) or label
     tab.icon, tab.icon_hl = H.get_icon_data(tab.buf_id)
   end
 end
@@ -970,10 +990,15 @@ H.color_caps = function(label, tab)
   local left = escape(tab.caps.left)
   if left ~= '' and vim.startswith(label, left) then label = cap_hl .. left .. tab.hl .. label:sub(#left + 1) end
 
+  -- Right cap is followed only by separator (if not the last tab), which might
+  -- have been truncated away
   local right = escape(tab.caps.right)
-  local from = right ~= '' and H.find_last(label, right) or nil
-  if from ~= nil then
-    label = label:sub(1, from - 1) .. cap_hl .. right .. '%#MiniTablineFill#' .. label:sub(from + #right)
+  local sep = tab.has_separator and escape(H.get_config().separator) or ''
+  for _, from in ipairs({ #label - #sep - #right + 1, #label - #right + 1 }) do
+    if right ~= '' and from >= 1 and label:sub(from, from + #right - 1) == right then
+      label = label:sub(1, from - 1) .. cap_hl .. right .. '%#MiniTablineFill#' .. label:sub(from + #right)
+      break
+    end
   end
 
   return label
@@ -1008,25 +1033,28 @@ H.ensure_get_icon = function(config)
     return
   end
 
-  local get_icon
   if _G.MiniIcons ~= nil then
-    -- Prefer 'mini.icons'
-    get_icon = function(name) return _G.MiniIcons.get('file', name) end
-  else
-    -- Try falling back to 'nvim-web-devicons'
-    local has_devicons, devicons = pcall(require, 'nvim-web-devicons')
-    if not has_devicons then return end
-    -- Use basename because it makes exact file name matching work
-    get_icon = function(name) return devicons.get_icon(vim.fn.fnamemodify(name, ':t'), nil, { default = true }) end
+    -- Prefer 'mini.icons'. It caches icons itself (and resets its cache on
+    -- its setup), so no extra cache is needed.
+    H.get_icon = function(name) return _G.MiniIcons.get('file', name) end
+    return
   end
 
+  -- Try falling back to 'nvim-web-devicons'. Remember failure to not search
+  -- for it on every redraw (retry only after 'mini.icons' is set up).
+  if H.has_devicons == false then return end
+  local has_devicons, devicons = pcall(require, 'nvim-web-devicons')
+  H.has_devicons = has_devicons
+  if not has_devicons then return end
+
   -- Cache icon and its highlight group per full buffer name, as they are
-  -- needed for every tab on every redraw (a renamed buffer gets a new entry)
+  -- needed for every tab on every redraw (a renamed buffer gets a new entry).
+  -- Use basename because it makes exact file name matching work.
   local cache = {}
   H.get_icon = function(name)
     local res = cache[name]
     if res == nil then
-      local icon, hl = get_icon(name)
+      local icon, hl = devicons.get_icon(vim.fn.fnamemodify(name, ':t'), nil, { default = true })
       res = { icon = icon, hl = hl }
       cache[name] = res
     end
